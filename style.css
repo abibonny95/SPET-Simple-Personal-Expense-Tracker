@@ -1,4 +1,4 @@
-/* SPET 1.6.0 - stile mobile first, tema chiaro e scuro */
+/* SPET 1.6.1 - stile mobile first, tema chiaro e scuro */
 
 /* tokens:start */
 :root {
@@ -930,7 +930,7 @@ body.no-actions .actions { display: none; }
 
 /* ===== Tema blu (v1.5.0): banner, riquadri, pulsanti, colori ===== */
 /* =====================  SPET BETA · BLU NOTTE  ===================== */
-:root { --wm: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cg fill='none' stroke-width='64' transform='rotate(-90 256 256)'%3E%3Ccircle cx='256' cy='256' r='120' stroke='%23fff' stroke-dasharray='329 425'/%3E%3Ccircle cx='256' cy='256' r='120' stroke='%23fff' stroke-opacity='.65' stroke-dasharray='216 538' stroke-dashoffset='-339'/%3E%3Ccircle cx='256' cy='256' r='120' stroke='%23fff' stroke-opacity='.4' stroke-dasharray='178 576' stroke-dashoffset='-565'/%3E%3C/g%3E%3C/svg%3E"); --tab-h: 62px; --act-h: 74px; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
+:root { --wm: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Cg%20fill='none'%20stroke-width='52'%20stroke-linecap='round'%20transform='rotate%28-90%20256%20256%29'%3E%3Ccircle%20cx='256'%20cy='256'%20r='130'%20stroke='%23FFFFFF'%20stroke-opacity='1'%20stroke-dasharray='303.2%20513.6'%20stroke-dashoffset='0.0'/%3E%3Ccircle%20cx='256'%20cy='256'%20r='130'%20stroke='%23FFFFFF'%20stroke-opacity='0.65'%20stroke-dasharray='185.6%20631.2'%20stroke-dashoffset='-369.2'/%3E%3Ccircle%20cx='256'%20cy='256'%20r='130'%20stroke='%23FFFFFF'%20stroke-opacity='0.4'%20stroke-dasharray='130.0%20686.9'%20stroke-dashoffset='-620.9'/%3E%3C/g%3E%3C/svg%3E"); --tab-h: 62px; --act-h: 74px; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
 body { background: var(--outer); font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; font-variant-numeric: tabular-nums; }
 #app { background: linear-gradient(180deg, var(--bg-top) 0, var(--bg) 380px); box-shadow: 0 0 0 1px var(--border), 0 28px 70px rgba(5, 25, 60, .22); }
 
