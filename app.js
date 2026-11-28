@@ -1,4 +1,4 @@
-/* SPET 1.6.0 - Simple Personal Expense Tracker
+/* SPET 1.6.1 - Simple Personal Expense Tracker
  * App a pagina singola. Nessuna dipendenza, nessun server.
  * Dati in localStorage, importi in centesimi interi, date come YYYY-MM-DD locali. */
 (function () {
@@ -6,7 +6,7 @@
 
   // ---------------------------------------------------------------- costanti
 
-  var APP_VERSION = '1.6.0';
+  var APP_VERSION = '1.6.1';
   var STORAGE_KEY = 'spet:data';
   var LEGACY_KEY = 'wealthtrack:data'; // nome della prima versione: serve solo a migrare i dati
   var DB_VERSION = 4;
