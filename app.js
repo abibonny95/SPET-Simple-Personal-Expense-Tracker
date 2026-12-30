@@ -6,7 +6,7 @@
 
   // ---------------------------------------------------------------- costanti
 
-  var APP_VERSION = '1.6.1';
+  var APP_VERSION = '1.7.0';
   var STORAGE_KEY = 'spet:data';
   var LEGACY_KEY = 'wealthtrack:data'; // nome della prima versione: serve solo a migrare i dati
   var DB_VERSION = 4;
@@ -66,6 +66,11 @@
     'Limite superato: {a} su {l} ({p}%)': 'Limit exceeded: {a} of {l} ({p}%)', '{a} su {l} · {p}%': '{a} of {l} · {p}%',
     'Limite {name}': 'Limit {name}',
     // home
+    'Andamento': 'Trend', 'Conto o fondo': 'Account or fund', 'Totale': 'Total',
+    '1 mese': '1 month', '3 mesi': '3 months', '6 mesi': '6 months', '1 anno': '1 year', 'dal {d}': 'since {d}',
+    'Andamento del saldo da {a} a {b}': 'Balance trend from {a} to {b}',
+    'Linea chiara: valore stimato. Alcuni saldi iniziali partono dal {d}.': 'Faded line: estimated value. Some opening balances start on {d}.',
+    'I movimenti con data futura non sono nel grafico.': 'Future-dated transactions are not in the chart.',
     'Nessuna spesa nel periodo': 'No expenses in this period', 'Distribuzione delle spese': 'Expense breakdown',
     'Entrate, spese e accantonamenti per mese': 'Income, expenses and allocations by month', 'Apri il mese {n}': 'Open month {n}',
     'Entrate': 'Income', 'Spese': 'Expenses', 'Accantonato': 'Allocated',
@@ -589,7 +594,7 @@
   // ------------------------------------------------------------------ stato UI
 
   var now0 = new Date();
-  var ui = { tab: 'home', mode: 'month', year: now0.getFullYear(), month: now0.getMonth(), selected: null, filter: 'all', query: '', sort: 'date', reorder: false };
+  var ui = { tab: 'home', mode: 'month', year: now0.getFullYear(), month: now0.getMonth(), selected: null, chartRef: 'total', chartRange: 1, filter: 'all', query: '', sort: 'date', reorder: false };
   var entry = null;
   var editor = null;
 
@@ -675,7 +680,8 @@
   // Un salvadanaio non va sotto zero: se non basta, va a zero e il resto esce dalla parte libera del conto.
   // I movimenti si rileggono in ordine di data, cosi il risultato non dipende da quando li hai inseriti.
   // sf (facoltativo) raccoglie, per ogni movimento, quanto e stato preso dal conto perche il salvadanaio non bastava.
-  function balances(sf) {
+  // hook (facoltativo) riceve data e saldi prima di ogni movimento: serve al grafico dell'andamento.
+  function balances(sf, hook) {
     var b = {};
     function slot(w) { b[w.id] = { opening: w.opening, date: w.openingDate || '', inn: 0, out: 0, balance: w.opening }; }
     function move(id, t, dir) {
@@ -697,6 +703,7 @@
     });
     order.forEach(function (o) {
       var t = o.t, from, pk, s0, take, rest, acc;
+      if (hook) { hook(t.date, b); }
       if (t.type === 'income') { move(dstOf(t), t, 1); return; }
       from = srcOf(t); pk = findPocket(from);
       if (pk) {
@@ -1129,6 +1136,156 @@
       catSection(T('Destinazioni di accantonamento'), 'saving', db.destinations);
   }
 
+  // ------------------------------------------------------- andamento dei saldi
+
+  var RANGES = [[1, '1 mese'], [3, '3 mesi'], [6, '6 mesi'], [12, '1 anno']];
+  var chartData = null; // punti dell'ultimo grafico disegnato, per la lettura col dito
+  var CH = { w: 340, h: 156, l: 4, r: 8, t: 18, b: 24 };
+
+  // Giorni dal primo del mese di partenza fino a oggi. 1 mese = mese corrente, 3 = corrente piu due precedenti.
+  function rangeDays(months) {
+    var today = todayISO(), out = [], iso = '';
+    var d = new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - months, 1));
+    while (iso < today) { iso = d.toISOString().slice(0, 10); out.push(iso); d.setUTCDate(d.getUTCDate() + 1); }
+    return out;
+  }
+
+  // Portafogli sommati per la voce scelta: tutto, un conto con i suoi salvadanai, oppure un fondo o salvadanaio.
+  function chartIds(ref) {
+    if (ref === 'total') { return walletsAll().map(function (w) { return w.id; }); }
+    if (findAccount(ref)) { return [ref].concat(pocketsOf(ref).map(function (p) { return p.id; })); }
+    return [ref];
+  }
+
+  // Saldo a fine giornata per ogni giorno del periodo. null = prima del primo dato noto.
+  // solidFrom: prima di quella data almeno un saldo iniziale non era ancora registrato (tratto stimato).
+  function balanceSeries(ids, days) {
+    var has = {}, vals = [], i = 0, first = '', solidFrom = '', always = false;
+    ids.forEach(function (id) { has[id] = 1; });
+    function seen(date) { if (date && (!first || date < first)) { first = date; } }
+    function sum(b) { return ids.reduce(function (s, id) { return s + (b[id] ? b[id].balance : 0); }, 0); }
+    var end = balances(null, function (date, b) {
+      while (i < days.length && days[i] < date) { vals.push(sum(b)); i++; }
+    });
+    // I giorni rimasti valgono il saldo finale. Con movimenti a data futura il ciclo sopra li ha gia riempiti.
+    while (i < days.length) { vals.push(sum(end)); i++; }
+    ids.forEach(function (id) {
+      var s = end[id];
+      if (!s) { return; }
+      if (s.date) { seen(s.date); if (s.date > solidFrom) { solidFrom = s.date; } }
+      else if (s.opening) { always = true; }
+    });
+    db.transactions.forEach(function (t) {
+      if (has[srcOf(t)] || has[dstOf(t)]) { seen(t.date); }
+    });
+    if (!always && first) {
+      vals = vals.map(function (v, k) { return days[k] < first ? null : v; });
+    }
+    return { days: days, vals: vals, solidFrom: solidFrom, future: sum(end) !== vals[vals.length - 1] };
+  }
+
+  function axisDate(iso, long) {
+    return new Date(iso + 'T12:00:00').toLocaleDateString(LOCALE, long ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' });
+  }
+
+  function chartReadout(k) {
+    var c = chartData, start = c.start;
+    var v = c.s.vals[k], delta = v - c.s.vals[start];
+    return '<strong class="ch-value' + (v < 0 ? ' neg' : '') + '">' + money(v) + '</strong>' +
+      '<span class="ch-delta ' + (delta > 0 ? 'up' : delta < 0 ? 'down' : '') + '">' + (delta > 0 ? '▲ +' : delta < 0 ? '▼ ' : '') + money(delta) + '</span>' +
+      '<span class="hint">' + (k === c.s.vals.length - 1 ? T('Oggi') : fmtDate(c.s.days[k])) + ' · ' + T('dal {d}', { d: fmtDate(c.s.days[start]) }) + '</span>';
+  }
+
+  function chartSvg(color) {
+    var c = chartData, s = c.s, n = s.vals.length;
+    var known = s.vals.filter(function (v) { return v !== null; });
+    var lo = Math.min.apply(null, known), hi = Math.max.apply(null, known);
+    var pad = hi === lo ? Math.max(Math.abs(hi) * 0.1, 100) : (hi - lo) * 0.08;
+    var min = lo - pad, max = hi + pad;
+    var pw = CH.w - CH.l - CH.r, ph = CH.h - CH.t - CH.b;
+    c.x = function (k) { return CH.l + (n === 1 ? pw : k / (n - 1) * pw); };
+    c.y = function (v) { return CH.t + (max - v) / (max - min) * ph; };
+    function f(v) { return v.toFixed(1); }
+    // Linea a gradini: il saldo cambia solo nei giorni con un movimento.
+    function path(from, to) {
+      var d = 'M' + f(c.x(from)) + ' ' + f(c.y(s.vals[from]));
+      for (var k = from + 1; k <= to; k++) { d += 'H' + f(c.x(k)) + 'V' + f(c.y(s.vals[k])); }
+      return d;
+    }
+    var solid = c.start;
+    while (solid < n - 1 && s.days[solid] < s.solidFrom) { solid++; }
+    c.estimated = solid > c.start;
+    var last = n - 1, floor = CH.h - CH.b;
+    var out = '<svg class="bal-chart" viewBox="0 0 ' + CH.w + ' ' + CH.h + '" style="--line:' + color + '" role="img" aria-label="' + esc(T('Andamento del saldo da {a} a {b}', { a: money(s.vals[c.start]), b: money(s.vals[last]) })) + '">';
+    [hi, lo].forEach(function (v, k) {
+      if (k && hi === lo) { return; }
+      out += '<line class="grid" x1="0" x2="' + CH.w + '" y1="' + f(c.y(v)) + '" y2="' + f(c.y(v)) + '"/><text x="' + CH.l + '" y="' + f(c.y(v) + (k ? 11 : -4)) + '">' + money(v) + '</text>';
+    });
+    if (lo < 0 && hi > 0) { out += '<line class="zero" x1="0" x2="' + CH.w + '" y1="' + f(c.y(0)) + '" y2="' + f(c.y(0)) + '"/>'; }
+    if (c.start < last) {
+      out += '<path class="area" d="' + path(c.start, last) + 'V' + floor + 'H' + f(c.x(c.start)) + 'Z"/>';
+      if (c.estimated) { out += '<path class="line est" d="' + path(c.start, solid) + '"/>'; }
+      if (solid < last) { out += '<path class="line" d="' + path(solid, last) + '"/>'; }
+    }
+    [0, Math.floor(last / 2), last].forEach(function (k, j) {
+      if (j === 1 && n < 10) { return; }
+      if (j === 0 && n === 1) { return; }
+      out += '<text x="' + f(c.x(k)) + '" y="' + (CH.h - 6) + '" text-anchor="' + ['start', 'middle', 'end'][j] + '">' + axisDate(s.days[k], n > 200) + '</text>';
+    });
+    out += '<line class="cursor" x1="' + f(c.x(last)) + '" x2="' + f(c.x(last)) + '" y1="' + CH.t + '" y2="' + floor + '"/>';
+    out += '<circle class="dot" cx="' + f(c.x(last)) + '" cy="' + f(c.y(s.vals[last])) + '" r="4.5"/>';
+    return out + '</svg>';
+  }
+
+  function chartPanel() {
+    var ref = ui.chartRef;
+    if (ref !== 'total' && !findAccount(ref) && !findFund(ref) && !findPocket(ref)) { ref = ui.chartRef = 'total'; }
+    var s = balanceSeries(chartIds(ref), rangeDays(ui.chartRange));
+    var start = 0;
+    while (start < s.vals.length - 1 && s.vals[start] === null) { start++; }
+    chartData = { s: s, start: start };
+    var w = ref === 'total' ? null : findAccount(ref) || findFund(ref) || findPocket(ref);
+    var svg = chartSvg(w ? tc(w.color) : 'var(--primary)');
+    var out = '<section class="panel chart-panel" aria-label="' + T('Andamento') + '"><h2>' + T('Andamento') + '</h2><div class="ch-refs" role="group" aria-label="' + T('Conto o fondo') + '">';
+    [{ id: 'total', icon: '∑', name: T('Totale') }].concat(walletsAll()).forEach(function (o) {
+      out += '<button type="button" data-action="chart-ref" data-ref="' + esc(o.id) + '" aria-pressed="' + (o.id === ref) + '"><span aria-hidden="true">' + esc(o.icon) + '</span>' + esc(o.id === 'total' ? o.name : nm(o)) + '</button>';
+    });
+    out += '</div><div class="ch-read" id="ch-read">' + chartReadout(s.vals.length - 1) + '</div>' + svg;
+    if (chartData.estimated) { out += '<p class="hint ch-note">' + T('Linea chiara: valore stimato. Alcuni saldi iniziali partono dal {d}.', { d: fmtDate(s.solidFrom) }) + '</p>'; }
+    if (s.future) { out += '<p class="hint ch-note">' + T('I movimenti con data futura non sono nel grafico.') + '</p>'; }
+    out += '<div class="ch-ranges" role="group" aria-label="' + T('Periodo') + '">';
+    RANGES.forEach(function (r) { out += '<button type="button" data-action="chart-range" data-m="' + r[0] + '" aria-pressed="' + (ui.chartRange === r[0]) + '">' + T(r[1]) + '</button>'; });
+    return out + '</div></section>';
+  }
+
+  // Ridisegna solo il riquadro del grafico, senza spostare la pagina ne la fila dei conti.
+  function refreshChart(el) {
+    var panel = $('.chart-panel');
+    if (!panel) { return; }
+    var left = $('.ch-refs', panel).scrollLeft, action = el.getAttribute('data-action'), key = action === 'chart-ref' ? 'data-ref' : 'data-m', val = el.getAttribute(key);
+    panel.outerHTML = chartPanel();
+    $('.ch-refs').scrollLeft = left;
+    var again = $('.chart-panel [data-action="' + action + '"][' + key + '="' + val + '"]');
+    if (again) { again.focus({ preventScroll: true }); }
+  }
+
+  // Dito o mouse sul grafico: mostra il saldo di quel giorno.
+  function scrubChart(e) {
+    var svg = e.target.closest ? e.target.closest('.bal-chart') : null;
+    if (!svg || !chartData) { return; }
+    var box = svg.getBoundingClientRect(), n = chartData.s.vals.length;
+    var x = (e.clientX - box.left) / box.width * CH.w;
+    var k = Math.round((x - CH.l) / (CH.w - CH.l - CH.r) * (n - 1));
+    moveCursor(svg, Math.max(chartData.start, Math.min(n - 1, k)));
+  }
+
+  function moveCursor(svg, k) {
+    var x = chartData.x(k).toFixed(1), line = svg.querySelector('.cursor'), dot = svg.querySelector('.dot');
+    line.setAttribute('x1', x); line.setAttribute('x2', x); line.classList.add('on');
+    dot.setAttribute('cx', x); dot.setAttribute('cy', chartData.y(chartData.s.vals[k]).toFixed(1));
+    $('#ch-read').innerHTML = chartReadout(k);
+  }
+
   function balCell(n) { return '<span class="bal' + (n < 0 ? ' neg' : '') + '">' + money(n) + '</span>'; }
 
   function wealthRow(ref, bal, flows, attrs, cls) {
@@ -1150,6 +1307,7 @@
       '<div class="hero-pill"><span>' + T('Nei fondi e risparmi') + '</span><strong' + (funds < 0 ? ' class="neg"' : '') + '>' + money(funds) + '</strong></div>' +
       (db.pockets.length ? '<div class="hero-pill"><span>' + T('Nei salvadanai') + '</span><strong' + (pk < 0 ? ' class="neg"' : '') + '>' + money(pk) + '</strong></div>' : '') +
       '</div></section>';
+    out += chartPanel();
     out += '<h2 class="section-title">' + T('Conti') + '</h2><div class="list-card">';
     db.accounts.forEach(function (a) {
       var s = b[a.id], ps = pocketsOf(a.id);
@@ -1812,6 +1970,8 @@
       case 'set-lang': db.settings.lang = el.getAttribute('data-v') === 'en' ? 'en' : 'it'; save(); render(); break;
       case 'set-theme': db.settings.theme = el.getAttribute('data-v'); save(); render(); break;
       case 'sel-cat': n = el.getAttribute('data-ref'); ui.selected = ui.selected === n ? null : n; render(); break;
+      case 'chart-ref': ui.chartRef = el.getAttribute('data-ref'); refreshChart(el); break;
+      case 'chart-range': ui.chartRange = +el.getAttribute('data-m'); refreshChart(el); break;
       case 'filter': ui.filter = el.getAttribute('data-f'); render(); break;
       case 'sort': ui.sort = el.getAttribute('data-s'); render(); break;
       case 'backup-now': exportJSON(); break;
@@ -1849,6 +2009,9 @@
       default: break;
     }
   });
+
+  document.addEventListener('pointerdown', scrubChart);
+  document.addEventListener('pointermove', scrubChart);
 
   document.addEventListener('keydown', function (e) {
     var t = e.target;

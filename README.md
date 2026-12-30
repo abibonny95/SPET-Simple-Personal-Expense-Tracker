@@ -26,6 +26,7 @@ SPET is a Progressive Web App (PWA) built with plain HTML, CSS and JavaScript. T
 - Piggy banks (salvadanai): virtual sub-wallets inside each account, for money you set aside but can still spend. It stays liquid cash and part of the account total, but it is not in the account's available amount (the part that drops when an expense is charged to the account). Move money between an account and its piggy banks with a transfer. An expense paid from a piggy bank counts in Expenses and in category limits like any other, and you can recognise it in the transaction list. A piggy bank never goes below zero: if it is not enough for a payment it drops to zero, the rest comes out of the account (which can go below zero) and you get a warning. Movements are replayed by date, so the result does not depend on the order you entered them. Deleting a piggy bank gives its balance back to the account. Funds (pension, investments, deposit) stay separate and are not liquid.
 - Moving money between accounts and funds never changes total wealth. Only income that goes into a fund counts as allocated, together with transfers from an account to a fund.
 - The Overview tab shows total wealth, the account and every fund. The monthly donut stays on Home.
+- Balance trend chart in the Overview tab: total, single account, fund or piggy bank, over 1, 3, 6 or 12 months (calendar months, up to today). Touch the chart to read a day. The part before all opening balances were recorded is drawn faded (estimated).
 
 **Budgets with alerts**
 - Optional monthly limit for each expense category.
